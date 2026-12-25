@@ -73,7 +73,7 @@ if [[ "$mode" == "ipa" ]]; then
   echo "Step 1: Preparing app bundle for IPA packaging..."
   archive_path="$build_dir/Metrolist.xcarchive"
   rm -rf "$archive_path"
-  
+
   xcodebuild archive \
     -project "$project_path" \
     -scheme "$scheme" \
@@ -114,7 +114,7 @@ if [[ "$mode" == "ipa" ]]; then
   rm -rf "$payload_dir" "$dist_dir/Metrolist.ipa"
   mkdir -p "$payload_dir"
   cp -R "$app_bundle" "$payload_dir/"
-  
+
   (cd "$build_dir" && zip -qr "$dist_dir/Metrolist.ipa" Payload)
   unzip -tq "$dist_dir/Metrolist.ipa"
   echo "IPA package created: $dist_dir/Metrolist.ipa"

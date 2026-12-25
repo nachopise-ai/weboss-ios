@@ -334,6 +334,10 @@ kotlin {
         }
         iosTarget.binaries.framework {
             baseName = "Shared"
+            // Bound Kotlin/Native peak memory on small macOS runners.
+            if (providers.gradleProperty("iosLowMemoryLink").orNull == "true") {
+                optimized = false
+            }
             isStatic = true
             freeCompilerArgs += "-Xadd-light-debug=enable"
         }

@@ -21,3 +21,5 @@ Para generar un paquete de dispositivo sin firmar, ejecuta `bash scripts/build_i
 - No incluyas certificados, contraseñas ni claves de servidor en el cliente. Comunica problemas de seguridad mediante un aviso privado al responsable del repositorio, sin publicar datos personales.
 
 Este repositorio es para iOS. Los archivos Gradle de otras plataformas permiten configurar el proyecto compartido. El código de Android se encuentra en [WeBoss para Android](https://github.com/nachopise-ai/weboss).
+
+En equipos con poca memoria puedes añadir `iosLowMemoryLink=true` a `gradle.properties` para omitir la optimización final del módulo Kotlin/Native. La compilación de distribución sigue usando Release y puede ocupar más espacio.
