@@ -128,8 +128,8 @@ elif [[ "$mode" == "sim" ]]; then
     -configuration "$configuration" \
     -destination 'generic/platform=iOS Simulator' \
     -derivedDataPath "$derived_data_dir" \
-    CODE_SIGNING_ALLOWED=NO \
-    CODE_SIGN_IDENTITY="" \
+    CODE_SIGNING_ALLOWED=YES \
+    CODE_SIGN_IDENTITY="-" \
     MARKETING_VERSION="$marketing_version" \
     CURRENT_PROJECT_VERSION="$build_version"
 
