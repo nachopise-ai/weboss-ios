@@ -332,6 +332,13 @@ kotlin {
         iosTarget.compilations.getByName("main").cinterops.create("playbackObservation") {
             definitionFile.set(project.file("src/iosMain/cinterop/playbackObservation.def"))
         }
+        if (iosTarget.name == "iosSimulatorArm64") {
+            val testEntitlements = project.file("src/iosTest/WeBossTests.entitlements")
+            iosTarget.binaries.withType<org.jetbrains.kotlin.gradle.plugin.mpp.TestExecutable>().configureEach {
+                linkerOpts("-sectcreate", "__TEXT", "__entitlements", testEntitlements.absolutePath)
+                linkTaskProvider.configure { inputs.file(testEntitlements) }
+            }
+        }
         iosTarget.binaries.framework {
             baseName = "Shared"
             // Bound Kotlin/Native peak memory on small macOS runners.
