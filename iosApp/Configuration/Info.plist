@@ -29,6 +29,7 @@
             <string>Editor</string>
             <key>CFBundleURLSchemes</key>
             <array>
+                <string>weboss</string>
                 <string>metrolist-auth</string>
                 <string>metrolist</string>
             </array>

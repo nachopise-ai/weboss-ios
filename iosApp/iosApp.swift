@@ -180,6 +180,7 @@ private final class WidgetTimelineReloader: NSObject, IosWidgetTimelineReloader 
 }
 
 private struct AppHostView: View {
+    @State private var showingFriends = false
     @State private var statusBarHidden = false
     @State private var sentryEnabled = UserDefaults.standard.bool(forKey: "sentryEnabled")
 
@@ -187,6 +188,10 @@ private struct AppHostView: View {
         ComposeView()
             .ignoresSafeArea()
             .statusBarHidden(statusBarHidden)
+            .onReceive(NotificationCenter.default.publisher(for: Notification.Name("com.nachopise.weboss.friends"))) { _ in
+                showingFriends = true
+            }
+            .sheet(isPresented: $showingFriends) { WeBossFriendsView() }
             .onAppear {
                 syncSentryConsent()
             }
@@ -197,6 +202,7 @@ private struct AppHostView: View {
                 statusBarHidden = (notification.object as? NSNumber)?.boolValue ?? false
             }
             .onOpenURL { url in
+                guard url.scheme?.lowercased() != "weboss" else { return }
                 MainViewControllerKt.handleOpenUrl(url: url.absoluteString)
             }
             .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in

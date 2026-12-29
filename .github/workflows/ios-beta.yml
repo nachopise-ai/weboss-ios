@@ -1,0 +1,43 @@
+name: WeBoss iPhone QA
+on:
+  push:
+    branches: [ios-beta]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  iphone:
+    runs-on: macos-26
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [device]
+    env:
+      ORG_GRADLE_PROJECT_kotlin.native.jvmargs: '-Xmx9g'
+      GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx8g -Dorg.gradle.configuration-cache=false -Dorg.gradle.workers.max=2
+      ORG_GRADLE_PROJECT_org.gradle.workers.max: "2"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Validate source
+        run: |
+          python3 scripts/check_compose_resource_escapes.py
+          xcodebuild -version
+          sdk=$(xcrun --sdk iphoneos --show-sdk-version)
+          test "${sdk%%.*}" -ge 26
+          xcrun swiftc -parse iosApp/*.swift iosApp/Recognition/*.swift iosApp/MetrolistWidget/*.swift
+          xcrun --sdk iphoneos swiftc -target arm64-apple-ios15.0 -typecheck iosApp/WeBossFriends*.swift
+      - name: Build device package
+        if: matrix.target == 'device'
+        run: |
+          printf '\niosLowMemoryLink=true\norg.gradle.workers.max=2\norg.gradle.jvmargs=-Xmx8g\n' >> gradle.properties
+          bash scripts/build_ios.sh --ipa
+          python3 scripts/prepare_personal_ipa.py dist/Metrolist.ipa dist/WeBoss.ipa
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: WeBoss-device
+          retention-days: 3
+          path: dist/WeBoss.ipa
+          if-no-files-found: error

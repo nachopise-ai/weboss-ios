@@ -511,6 +511,9 @@ fun MetrolistIOSApp() {
             }
             key(appGeneration) {
                 MobileApp(
+                    onOpenFriends = {
+                        NSNotificationCenter.defaultCenter.postNotificationName("com.nachopise.weboss.friends", `object` = null)
+                    },
                     onExportStatistics = { IosNativeFiles.shareImage(presenter, it) },
                     onPickPlaylistCover = { pickIosPlaylistCover(presenter) },
                     onSavePlaylistCover = { playlist, bytes, uploadToYouTube ->

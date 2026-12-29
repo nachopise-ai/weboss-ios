@@ -11,7 +11,9 @@ python3 scripts/check_compose_resource_escapes.py
 bash scripts/build_ios.sh --sim --run
 ```
 
-Para generar un paquete de dispositivo sin firmar, ejecuta `bash scripts/build_ios.sh --ipa`. El archivo se crea en `dist/Metrolist.ipa`. Para instalarlo necesitas tu propia firma de Apple. Para una variante independiente cambia los identificadores de la app, el widget y el grupo en la configuración de Xcode y ajusta los permisos a tu perfil.
+Para generar un paquete de dispositivo sin firmar, ejecuta `bash scripts/build_ios.sh --ipa`. El archivo se crea en `dist/Metrolist.ipa`. Para instalarlo necesitas tu propia firma de Apple. La app usa `com.nachopise.weboss`. Comprueba la disponibilidad del identificador en tu equipo de Apple antes de firmar. Para el widget registra también el sufijo `.widget` y el grupo `group.com.nachopise.weboss` para ambos destinos.
+
+Para pruebas con firma personal puedes ejecutar `python3 scripts/prepare_personal_ipa.py dist/Metrolist.ipa dist/WeBoss-personal.ipa`. Esta copia omite el widget y su grupo, mantiene el ejecutable y sigue necesitando firma. Los esquemas de enlace heredados de Metrolist pueden abrir la app equivocada si ambas están instaladas. El cambio de identificador crea una instalación independiente y los datos anteriores no se migran automáticamente.
 
 ## Configuración de una copia independiente
 

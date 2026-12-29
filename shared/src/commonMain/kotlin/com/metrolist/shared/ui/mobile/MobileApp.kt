@@ -321,6 +321,7 @@ fun MobileApp(
     listenTogetherManager: ListenTogetherManager,
     playerServices: PlayerPlatformServices,
     lyricsShareAction: @Composable (PlayerViewModel) -> ((String) -> Unit)?,
+    onOpenFriends: () -> Unit,
     onExportStatistics: suspend (ImageBitmap) -> Boolean,
     onPickPlaylistCover: suspend () -> ByteArray?,
     onSavePlaylistCover: suspend (PlaylistItem, ByteArray?, Boolean) -> Result<Unit>,
@@ -1160,6 +1161,12 @@ fun MobileApp(
                                                                 modifier = Modifier.padding(top = MdSpacing.xs + MdSpacing.xxs),
                                                             )
                                                         }
+                                                    }
+                                                    item(key = "weboss_friends") {
+                                                        Button(
+                                                            onClick = onOpenFriends,
+                                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                                                        ) { Text("Amigos") }
                                                     }
                                                     item(key = "wrapped_card") {
                                                         WrappedHomeCard(
