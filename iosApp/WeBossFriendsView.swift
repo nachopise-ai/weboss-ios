@@ -1024,11 +1024,9 @@ private struct WeBossFriendPlaylistView: View {
         }
         .navigationTitle(summary.name)
         .toolbar {
-            if let playlist, !playlist.tracks.isEmpty {
-                ToolbarItem(placement: .primaryAction) {
-                    Button("Copiar lista") { copyPlaylist() }
-                        .disabled(working)
-                }
+            ToolbarItem(placement: .primaryAction) {
+                Button("Copiar lista") { copyPlaylist() }
+                    .disabled(working || playlist?.tracks.isEmpty != false)
             }
         }
         .task {
