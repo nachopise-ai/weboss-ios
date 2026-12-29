@@ -392,7 +392,7 @@ final class WeBossFriendsAPI: NSObject, ASWebAuthenticationPresentationContextPr
     func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         return scenes.first(where: { $0.activationState == .foregroundActive })?.keyWindow
-            ?? scenes.compactMap(.keyWindow).first
+            ?? scenes.compactMap { $0.keyWindow }.first
             ?? ASPresentationAnchor()
     }
 
