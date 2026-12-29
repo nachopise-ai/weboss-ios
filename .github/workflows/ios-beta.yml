@@ -7,8 +7,8 @@ permissions:
   contents: read
 jobs:
   iphone:
-    runs-on: macos-26
-    timeout-minutes: 45
+    runs-on: macos-26-intel
+    timeout-minutes: 65
     strategy:
       fail-fast: false
       matrix:
@@ -29,10 +29,13 @@ jobs:
           test "${sdk%%.*}" -ge 26
           xcrun swiftc -parse iosApp/*.swift iosApp/Recognition/*.swift iosApp/MetrolistWidget/*.swift
           xcrun swiftc -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" -target arm64-apple-ios15.0 -typecheck iosApp/WeBossFriends*.swift
-      - name: Build device package
+      - name: Build shared framework
         if: matrix.target == 'device'
         run: |
           printf '\niosLowMemoryLink=true\norg.gradle.workers.max=2\norg.gradle.jvmargs=-Xmx8g\n' >> gradle.properties
+          ./gradlew :shared:linkReleaseFrameworkIosArm64 --console=plain --no-configuration-cache --no-scan
+      - name: Build device package
+        run: |
           bash scripts/build_ios.sh --ipa
           python3 scripts/prepare_personal_ipa.py dist/Metrolist.ipa dist/WeBoss.ipa
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
