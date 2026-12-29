@@ -120,7 +120,12 @@ struct WeBossFriendsView: View {
             Text("Dejarás de compartir tu actividad con \(friend.name) a través de Amigos.")
         }
         .sheet(item: $detail) { item in
-            WeBossFriendDetailView(detail: item, api: api)
+            WeBossFriendDetailView(detail: item, api: api) { notice in
+                perform {
+                    try await refresh()
+                    feedback = notice
+                }
+            }
                 .preferredColorScheme(.dark)
                 .tint(accent)
         }
@@ -227,6 +232,8 @@ struct WeBossFriendsView: View {
                 }
             }
             .disabled(busy || displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            Button("Preparar mi Wrapped") { detail = .wrappedPreview }
+                .disabled(busy || me == nil)
         }
     }
 
@@ -253,6 +260,8 @@ struct WeBossFriendsView: View {
                     }
                 ))
                 .disabled(busy)
+                Button("Compartir una lista local") { detail = .localPlaylists }
+                    .disabled(busy)
                 ForEach(playlistSettings.published) { playlist in
                     HStack {
                         Text(playlist.name)
@@ -367,6 +376,11 @@ struct WeBossFriendsView: View {
                                 Label("Ver Wrapped", systemImage: "chart.bar")
                             }
                         }
+                        Button {
+                            inviteToRoom(friend.id)
+                        } label: {
+                            Label("Invitar a escuchar juntos", systemImage: "headphones")
+                        }
                         Button(role: .destructive) {
                             pendingRemoval = friend
                         } label: {
@@ -389,6 +403,17 @@ struct WeBossFriendsView: View {
             ForEach(invites) { invite in
                 VStack(alignment: .leading, spacing: 8) {
                     Text("\(invite.from.name) te invita a escuchar juntos.")
+                    Button("Unirme a la sala") {
+                        guard let name = overview?.me?.name else { return }
+                        perform {
+                            _ = try await WeBossMedia.request("join", [
+                                "roomCode": invite.roomCode,
+                                "serverUrl": invite.serverUrl,
+                                "name": name
+                            ])
+                            feedback = "Solicitud enviada. Consulta el estado en Escuchar juntos."
+                        }
+                    }
                     Button("Copiar código de sala") {
                         copy(invite.roomCode, message: "Código copiado. Pégalo en Escuchar juntos.")
                     }
@@ -470,6 +495,19 @@ struct WeBossFriendsView: View {
             try await api.mutate(action, payload: ["id": id])
             try await refresh()
             if action == "request" { feedback = "Solicitud enviada." }
+        }
+    }
+
+    private func inviteToRoom(_ friendID: String) {
+        guard let name = overview?.me?.name else { return }
+        perform {
+            let room = try await WeBossMedia.request("room", ["name": name])
+            guard let code = room["roomCode"] as? String, !code.isEmpty,
+                  let server = room["serverUrl"] as? String, !server.isEmpty else {
+                throw WeBossFriendUIError(code: "room_unavailable")
+            }
+            try await api.mutate("invite_room", payload: ["id": friendID, "roomCode": code, "serverUrl": server])
+            feedback = "Invitación enviada."
         }
     }
 
@@ -577,11 +615,15 @@ struct WeBossFriendsView: View {
     fileprivate enum Detail: Identifiable {
         case playlists(WeBossFriendsAPI.Profile)
         case wrapped(WeBossFriendsAPI.Profile)
+        case wrappedPreview
+        case localPlaylists
 
         var id: String {
             switch self {
             case .playlists(let friend): return "playlists:\(friend.id)"
             case .wrapped(let friend): return "wrapped:\(friend.id)"
+            case .wrappedPreview: return "wrappedPreview"
+            case .localPlaylists: return "localPlaylists"
             }
         }
     }
@@ -596,6 +638,8 @@ private struct WeBossFriendUIError: LocalizedError {
         case "code_expired", "expired_code": return "El código ha caducado."
         case "invalid_avatar": return "No se pudo preparar esa foto."
         case "unavailable": return "El contenido ya no está disponible."
+        case "room_unavailable": return "No se pudo abrir una sala para enviar la invitación."
+        case "wrapped_empty": return "Aún no hay suficientes escuchas para preparar tu Wrapped."
         default: return "No se pudo completar la operación. Comprueba el código o vuelve a intentarlo."
         }
     }
@@ -707,18 +751,28 @@ private struct WeBossFriendDetailView: View {
     @Environment(\.dismiss) private var dismiss
     let detail: WeBossFriendsView.Detail
     let api: WeBossFriendsAPI
+    let onPublished: (String) -> Void
     @State private var playlists: [PlaylistSummary]?
+    @State private var localPlaylists: [LocalPlaylist]?
     @State private var wrapped: WeBossFriendsAPI.Wrapped?
     @State private var errorMessage: String?
     @State private var loading = true
+    @State private var wrappedSummary: [String: Any]?
+    @State private var publishing = false
+    @State private var pendingPublication: Publication?
+
+    private var confirmingPublication: Binding<Bool> {
+        Binding(
+            get: { pendingPublication != nil },
+            set: { if !$0 { pendingPublication = nil } }
+        )
+    }
 
     var body: some View {
         NavigationView {
             List {
                 if loading {
                     ProgressView()
-                } else if let errorMessage {
-                    Text(errorMessage).foregroundStyle(.secondary)
                 } else if let wrapped {
                     Section("Wrapped \(String(wrapped.year))") {
                         Text("\(wrapped.minutes.formatted()) minutos escuchados")
@@ -729,6 +783,28 @@ private struct WeBossFriendDetailView: View {
                     Section("Canciones más escuchadas") {
                         ForEach(wrapped.tracks.indices, id: \.self) { Text(wrapped.tracks[$0]) }
                     }
+                    if case .wrappedPreview = detail {
+                        Section {
+                            if let errorMessage { Text(errorMessage).foregroundStyle(.red) }
+                            Text("Compartirás los minutos escuchados y tus artistas y canciones principales con tus amigos.")
+                                .foregroundStyle(.secondary)
+                            Button("Compartir Wrapped") { pendingPublication = .wrapped }
+                                .disabled(publishing)
+                            if publishing { ProgressView() }
+                        }
+                    }
+                } else if let localPlaylists {
+                    if let errorMessage { Text(errorMessage).foregroundStyle(.red) }
+                    if localPlaylists.isEmpty {
+                        Text("No hay listas locales para compartir.").foregroundStyle(.secondary)
+                    }
+                    ForEach(localPlaylists) { playlist in
+                        Button(playlist.name) { selectPlaylist(playlist) }
+                            .disabled(publishing)
+                    }
+                    if publishing { ProgressView() }
+                } else if let errorMessage {
+                    Text(errorMessage).foregroundStyle(.secondary)
                 } else if let playlists {
                     if playlists.isEmpty {
                         Text("No hay listas visibles.").foregroundStyle(.secondary)
@@ -758,6 +834,21 @@ private struct WeBossFriendDetailView: View {
             }
         }
         .navigationViewStyle(.stack)
+        .confirmationDialog(
+            "¿Compartir con tus amigos?",
+            isPresented: confirmingPublication,
+            titleVisibility: .visible,
+            presenting: pendingPublication
+        ) { publication in
+            Button("Compartir") { publish(publication) }
+        } message: { publication in
+            switch publication {
+            case .wrapped:
+                Text("Se compartirá tu Wrapped de este año.")
+            case .playlist(let playlist):
+                Text("\(playlist.name) · \(playlist.tracks.count) canciones")
+            }
+        }
         .task {
             defer { loading = false }
             do {
@@ -769,6 +860,12 @@ private struct WeBossFriendDetailView: View {
                     wrapped = try await api.action("wrapped", payload: ["id": friend.id],
                                                    as: WeBossFriendsAPI.Wrapped?.self)
                     if wrapped == nil { throw WeBossFriendUIError(code: "unavailable") }
+                case .wrappedPreview:
+                    try await prepareWrapped()
+                case .localPlaylists:
+                    let response = try await WeBossMedia.request("lists", [:])
+                    let data = try JSONSerialization.data(withJSONObject: response)
+                    localPlaylists = try JSONDecoder().decode(LocalPlaylists.self, from: data).lists
                 }
             } catch {
                 errorMessage = (error as? LocalizedError)?.errorDescription
@@ -777,11 +874,97 @@ private struct WeBossFriendDetailView: View {
         }
     }
 
+    private func prepareWrapped() async throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        let year = calendar.component(.year, from: Date())
+        guard let start = calendar.date(from: DateComponents(year: year, month: 1, day: 1)) else {
+            throw WeBossFriendUIError(code: "wrapped_empty")
+        }
+        let summary = try await WeBossMedia.request("wrapped", [
+            "start": String(Int64(start.timeIntervalSince1970 * 1_000)),
+            "year": String(year)
+        ])
+        let data = try JSONSerialization.data(withJSONObject: summary)
+        wrapped = try JSONDecoder().decode(WeBossFriendsAPI.Wrapped.self, from: data)
+        wrappedSummary = summary
+    }
+
+    private func selectPlaylist(_ playlist: LocalPlaylist) {
+        guard !publishing else { return }
+        publishing = true
+        errorMessage = nil
+        Task { @MainActor in
+            defer { publishing = false }
+            do {
+                let response = try await WeBossMedia.request("list", ["id": playlist.id])
+                let data = try JSONSerialization.data(withJSONObject: response)
+                let prepared = try JSONDecoder().decode(PreparedPlaylist.self, from: data)
+                guard !prepared.tracks.isEmpty else {
+                    errorMessage = "La lista está vacía."
+                    return
+                }
+                pendingPublication = .playlist(prepared)
+            } catch {
+                errorMessage = (error as? LocalizedError)?.errorDescription ?? "No se pudo preparar la lista."
+            }
+        }
+    }
+
+    private func publish(_ publication: Publication) {
+        guard !publishing else { return }
+        publishing = true
+        errorMessage = nil
+        Task { @MainActor in
+            defer { publishing = false }
+            do {
+                switch publication {
+                case .wrapped:
+                    guard let wrappedSummary else { return }
+                    try await api.mutate("publish_wrapped", payload: ["summary": wrappedSummary])
+                    onPublished("Wrapped compartido con tus amigos.")
+                case .playlist(let playlist):
+                    try await api.mutate("playlist_publish", payload: [
+                        "sourceId": playlist.sourceId,
+                        "name": playlist.name,
+                        "tracks": playlist.tracks.map { ["id": $0.id, "title": $0.title, "artist": $0.artist] }
+                    ])
+                    onPublished("Lista publicada. Puedes ajustar su visibilidad en Privacidad.")
+                }
+                dismiss()
+            } catch {
+                errorMessage = (error as? LocalizedError)?.errorDescription ?? "No se pudo compartir."
+            }
+        }
+    }
+
     private var title: String {
         switch detail {
         case .playlists(let friend): return "Listas de \(friend.name)"
         case .wrapped(let friend): return "Wrapped de \(friend.name)"
+        case .wrappedPreview: return "Tu Wrapped"
+        case .localPlaylists: return "Compartir una lista"
         }
+    }
+
+    private enum Publication {
+        case wrapped
+        case playlist(PreparedPlaylist)
+    }
+
+    private struct LocalPlaylists: Decodable {
+        let lists: [LocalPlaylist]
+    }
+
+    private struct LocalPlaylist: Decodable, Identifiable {
+        let id: String
+        let name: String
+    }
+
+    private struct PreparedPlaylist: Decodable {
+        let sourceId: String
+        let name: String
+        let tracks: [WeBossFriendPlaylistTrack]
     }
 
     fileprivate struct PlaylistSummary: Decodable, Identifiable {
@@ -798,46 +981,119 @@ private struct WeBossFriendPlaylistView: View {
     let api: WeBossFriendsAPI
     @State private var playlist: Playlist?
     @State private var errorMessage: String?
+    @State private var working = false
+    @State private var playbackFeedback: String?
 
     var body: some View {
         List {
+            if let playbackFeedback {
+                Text(playbackFeedback).foregroundStyle(.secondary)
+            }
+            if let errorMessage {
+                Text(errorMessage).foregroundStyle(.red)
+            }
             if let playlist {
                 ForEach(playlist.tracks.indices, id: \.self) { index in
                     let track = playlist.tracks[index]
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(track.title)
-                        if !track.artist.isEmpty {
-                            Text(track.artist)
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                    Button {
+                        play(track)
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(track.title).foregroundStyle(.primary)
+                                if !track.artist.isEmpty {
+                                    Text(track.artist)
+                                        .font(.subheadline)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            Spacer()
+                            Image(systemName: "play.circle")
                         }
                     }
+                    .accessibilityLabel("Reproducir \(track.title)")
+                    .disabled(working)
                 }
-            } else if let errorMessage {
-                Text(errorMessage).foregroundStyle(.secondary)
-            } else {
+            } else if errorMessage == nil {
                 ProgressView()
             }
         }
         .navigationTitle(summary.name)
+        .toolbar {
+            if let playlist, !playlist.tracks.isEmpty {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Copiar lista") { copyPlaylist() }
+                        .disabled(working)
+                }
+            }
+        }
         .task {
             do {
-                playlist = try await api.action(
-                    "friend_playlist", payload: ["friendId": friendID, "id": summary.id],
-                    as: Playlist?.self
-                )
-                if playlist == nil { throw WeBossFriendUIError(code: "unavailable") }
+                _ = try await reload()
             } catch {
                 errorMessage = (error as? LocalizedError)?.errorDescription ?? "No se pudo cargar la lista."
             }
         }
     }
 
-    private struct Playlist: Decodable {
-        struct Track: Decodable {
-            let title: String
-            let artist: String
-        }
-        let tracks: [Track]
+    private func reload() async throws -> Playlist {
+        let current = try await api.action(
+            "friend_playlist", payload: ["friendId": friendID, "id": summary.id], as: Playlist?.self
+        )
+        playlist = current
+        guard let current else { throw WeBossFriendUIError(code: "unavailable") }
+        return current
     }
+
+    private func play(_ track: WeBossFriendPlaylistTrack) {
+        run {
+            let current = try await reload()
+            guard current.tracks.contains(where: { $0.id == track.id }),
+                  track.id.utf8.count == 11,
+                  track.id.range(of: "^[A-Za-z0-9_-]{11}$", options: .regularExpression) != nil else {
+                throw WeBossFriendUIError(code: "unavailable")
+            }
+            _ = try await WeBossMedia.request("play", ["id": track.id])
+            playbackFeedback = "Enviada al reproductor: \(track.title)"
+        }
+    }
+
+    private func copyPlaylist() {
+        run {
+            let current = try await reload()
+            guard !current.tracks.isEmpty else { throw WeBossFriendUIError(code: "unavailable") }
+            let tracks = try JSONEncoder().encode(current.tracks)
+            _ = try await WeBossMedia.request("copy", [
+                "name": current.name,
+                "tracks": String(decoding: tracks, as: UTF8.self)
+            ])
+            playbackFeedback = "Lista copiada en tu biblioteca."
+        }
+    }
+
+    private func run(_ operation: @escaping @MainActor () async throws -> Void) {
+        guard !working else { return }
+        working = true
+        errorMessage = nil
+        playbackFeedback = nil
+        Task { @MainActor in
+            defer { working = false }
+            do {
+                try await operation()
+            } catch {
+                errorMessage = (error as? LocalizedError)?.errorDescription ?? "No se pudo completar la operación."
+            }
+        }
+    }
+
+    private struct Playlist: Decodable {
+        let name: String
+        let tracks: [WeBossFriendPlaylistTrack]
+    }
+}
+
+private struct WeBossFriendPlaylistTrack: Codable {
+    let id: String
+    let title: String
+    let artist: String
 }

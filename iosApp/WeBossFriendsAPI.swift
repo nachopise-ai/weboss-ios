@@ -419,3 +419,22 @@ final class WeBossFriendsAPI: NSObject, ASWebAuthenticationPresentationContextPr
         return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
     }
 }
+
+@MainActor
+enum WeBossMedia {
+    static var send: ((String, String, @escaping (String) -> Void) -> Void)?
+
+    static func request(_ action: String, _ payload: [String: String]) async throws -> [String: Any] {
+        let data = try JSONEncoder().encode(payload)
+        guard let send, let body = String(data: data, encoding: .utf8) else {
+            throw WeBossFriendsAPI.Failure("unavailable")
+        }
+        let result: String = await withCheckedContinuation { continuation in
+            send(action, body) { continuation.resume(returning: $0) }
+        }
+        guard let object = try? JSONSerialization.jsonObject(with: Data(result.utf8)) as? [String: Any] else {
+            throw WeBossFriendsAPI.Failure("unavailable")
+        }
+        return object
+    }
+}

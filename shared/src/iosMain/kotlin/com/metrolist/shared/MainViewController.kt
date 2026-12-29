@@ -268,6 +268,11 @@ fun MetrolistIOSApp() {
                     },
             ).also(playbackController::bindListenTogether)
         }
+    DisposableEffect(database, listenTogetherManager, appScope) {
+        val bridge = FriendsMediaHost(database, listenTogetherManager, appScope)
+        IosFriendsMedia.host = bridge
+        onDispose { if (IosFriendsMedia.host === bridge) IosFriendsMedia.host = null }
+    }
     val backupManager = remember { IosBackupRestoreManager() }
     var backupStatus by remember { mutableStateOf<BackupRestoreStatus?>(null) }
     var backupFailure by remember { mutableStateOf<Throwable?>(null) }

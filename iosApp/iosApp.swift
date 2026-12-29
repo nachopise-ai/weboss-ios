@@ -21,6 +21,9 @@ struct MetrolistApp: App {
     @UIApplicationDelegateAdaptor(AutomaticBackupAppDelegate.self) private var appDelegate
 
     init() {
+        WeBossMedia.send = { action, payload, completion in
+            IosFriendsMedia.shared.request(action: action, payload: payload, completion: completion)
+        }
         IosCrashRecovery.shared.install()
         NSSetUncaughtExceptionHandler { exception in
             IosCrashRecovery.shared.recordNative(message: "\(exception.name.rawValue): \(exception.reason ?? "")\n\(exception.callStackSymbols.joined(separator: "\n"))")
