@@ -10,6 +10,7 @@ import com.metrolist.shared.db.withDatabaseTransaction
 import com.metrolist.shared.model.ArtistTiny
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.playlist.PlaylistChanges
+import com.metrolist.shared.playback.IosPlaybackController
 import com.metrolist.shared.db.wrappedStatisticsSnapshot
 import com.metrolist.shared.listentogether.ListenTogetherManager
 import com.metrolist.shared.listentogether.ListenTogetherRoomRole
@@ -42,6 +43,7 @@ internal class FriendsMediaHost(
     private val database: MusicDatabase,
     private val rooms: ListenTogetherManager,
     val scope: CoroutineScope,
+    private val playback: IosPlaybackController,
 ) {
     suspend fun perform(action: String, data: JsonObject): JsonObject {
         fun field(key: String) = data.getValue(key).jsonPrimitive.content
@@ -97,6 +99,16 @@ internal class FriendsMediaHost(
                     }
                 }
                 PlaylistChanges.notifyChanged(entity.id)
+            }
+            "presence" -> {
+                val state = playback.state.value
+                val song = state.currentSong
+                return buildJsonObject {
+                    if (state.isPlaying && song != null && !song.isLocal) {
+                        put("title", song.title.take(200))
+                        put("artist", song.artists.joinToString(", ") { it.name }.take(200))
+                    }
+                }
             }
             "play" -> {
                 val id = field("id")

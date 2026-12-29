@@ -230,7 +230,27 @@ final class WeBossFriendsAPI: NSObject, ASWebAuthenticationPresentationContextPr
         return newSession.user.id
     }
 
+    private var presenceAccount: String?
+    private var shareTrack = false
+
+    func setPresence(account: String?, share: Bool) {
+        presenceAccount = account
+        shareTrack = share
+    }
+
+    func updatePresence(active: Bool) async {
+        guard let account = presenceAccount, account == session?.user.id else { return }
+        var body: [String: Any] = ["online": active, "track": NSNull()]
+        if active && shareTrack, let track = try? await WeBossMedia.request("presence", [:]),
+           shareTrack, track["title"] != nil {
+            body["track"] = track
+        }
+        guard !Task.isCancelled, account == session?.user.id, account == presenceAccount else { return }
+        try? await mutate("presence", payload: body)
+    }
+
     func signOut() async throws {
+        setPresence(account: nil, share: false)
         _ = try restore()
         generation += 1
         browser?.cancel()

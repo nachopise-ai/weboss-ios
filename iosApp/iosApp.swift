@@ -183,6 +183,7 @@ private final class WidgetTimelineReloader: NSObject, IosWidgetTimelineReloader 
 }
 
 private struct AppHostView: View {
+    @Environment(\.scenePhase) private var friendsPhase
     @State private var showingFriends = false
     @State private var statusBarHidden = false
     @State private var sentryEnabled = UserDefaults.standard.bool(forKey: "sentryEnabled")
@@ -193,6 +194,15 @@ private struct AppHostView: View {
             .statusBarHidden(statusBarHidden)
             .onReceive(NotificationCenter.default.publisher(for: Notification.Name("com.nachopise.weboss.friends"))) { _ in
                 showingFriends = true
+            }
+            .task(id: friendsPhase) {
+                if friendsPhase == .background {
+                    await WeBossFriendsAPI.shared.updatePresence(active: false)
+                }
+                while friendsPhase == .active && !Task.isCancelled {
+                    await WeBossFriendsAPI.shared.updatePresence(active: true)
+                    do { try await Task.sleep(nanoseconds: 45_000_000_000) } catch { return }
+                }
             }
             .sheet(isPresented: $showingFriends) { WeBossFriendsView() }
             .onAppear {

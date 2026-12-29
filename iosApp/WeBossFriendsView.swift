@@ -515,6 +515,7 @@ struct WeBossFriendsView: View {
         guard account != nil else { return }
         let newAccess = try await api.action("access_status", as: WeBossFriendsAPI.Access.self)
         access = newAccess.state
+        api.setPresence(account: nil, share: false)
         guard access == "admitted" else {
             overview = nil
             lookup = nil
@@ -526,6 +527,9 @@ struct WeBossFriendsView: View {
             displayName = newOverview.me?.name ?? ""
         }
         overview = newOverview
+        if let me = newOverview.me {
+            api.setPresence(account: account, share: me.liveTrackVisible == true)
+        }
         if newOverview.me != nil {
             try await loadPlaylistSettings()
         }
