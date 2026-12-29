@@ -25,8 +25,14 @@ final class WeBossFriendsAPI: NSObject, ASWebAuthenticationPresentationContextPr
         let track: Track?
         let wrappedVisible: Bool
         let avatarRevision: String?
-        let wrappedSaved: Bool?
+        private let wrappedSavedValue: Bool?
         let liveTrackVisible: Bool?
+        var wrappedSaved: Bool { wrappedSavedValue ?? false }
+
+        enum CodingKeys: String, CodingKey {
+            case id, name, online, track, wrappedVisible, avatarRevision, liveTrackVisible
+            case wrappedSavedValue = "wrappedSaved"
+        }
     }
 
     struct RoomInvite: Decodable, Identifiable {
@@ -136,6 +142,8 @@ final class WeBossFriendsAPI: NSObject, ASWebAuthenticationPresentationContextPr
     private let configuration = Configuration()
     private let http: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpShouldSetCookies = false
+        configuration.httpCookieStorage = nil
         configuration.timeoutIntervalForRequest = 12
         configuration.timeoutIntervalForResource = 20
         return URLSession(configuration: configuration, delegate: BlockRedirects(), delegateQueue: nil)

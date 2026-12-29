@@ -28,7 +28,7 @@ jobs:
           sdk=$(xcrun --sdk iphoneos --show-sdk-version)
           test "${sdk%%.*}" -ge 26
           xcrun swiftc -parse iosApp/*.swift iosApp/Recognition/*.swift iosApp/MetrolistWidget/*.swift
-          xcrun --sdk iphoneos swiftc -target arm64-apple-ios15.0 -typecheck iosApp/WeBossFriends*.swift
+          xcrun swiftc -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" -target arm64-apple-ios15.0 -typecheck iosApp/WeBossFriends*.swift
       - name: Build device package
         if: matrix.target == 'device'
         run: |

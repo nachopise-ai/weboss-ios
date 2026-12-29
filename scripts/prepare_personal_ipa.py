@@ -3,6 +3,8 @@ import argparse
 from copy import copy
 import hashlib
 import plistlib
+import os
+import re
 import struct
 import tempfile
 from pathlib import Path
@@ -29,6 +31,13 @@ def prepare(source, target):
                 raise ValueError("Expected a thin ARM64 Mach-O executable")
         info["CFBundleIdentifier"] = APP_ID
         info.pop("MetrolistWidgetAppGroupIdentifier", None)
+        url = os.environ.get("WEBOSS_FRIENDS_SUPABASE_URL", "").rstrip("/")
+        key = os.environ.get("WEBOSS_FRIENDS_SUPABASE_KEY", "")
+        if url or key:
+            if not (re.fullmatch(r"https://[a-z0-9]{20}[.]supabase[.]co", url)
+                    and re.fullmatch(r"sb_publishable_[a-zA-Z0-9_-]{20,}", key)):
+                raise ValueError("Expected a Supabase project and publishable client key")
+            info.update(WeBossFriendsURL=url, WeBossFriendsPublishableKey=key)
         staged = Path(tmp) / "personal.ipa"
         with ZipFile(staged, "w") as output:
             for entry in original.infolist():

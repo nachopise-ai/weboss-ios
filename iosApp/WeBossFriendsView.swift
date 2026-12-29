@@ -1,3 +1,9 @@
+/*
+ * WeBoss Project (C) 2026
+ * Licensed under GPL-3.0 | See git history for contributors
+ */
+
+import Foundation
 import PhotosUI
 import SwiftUI
 import UIKit
@@ -6,7 +12,6 @@ import UIKit
 struct WeBossFriendsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
-    @State private var api = WeBossFriendsAPI.shared
     @State private var account: String?
     @State private var access: String?
     @State private var overview: WeBossFriendsAPI.Overview?
@@ -22,6 +27,7 @@ struct WeBossFriendsView: View {
     @State private var pickingAvatar = false
     @State private var playlistSettings: PlaylistSettings?
 
+    private let api = WeBossFriendsAPI.shared
     private let accent = Color(hue: 0.72, saturation: 0.45, brightness: 1)
 
     var body: some View {
@@ -210,9 +216,12 @@ struct WeBossFriendsView: View {
                 }
             Button("Guardar perfil") {
                 perform {
-                    try await api.mutate("save_profile", payload: [
-                        "name": displayName.trimmingCharacters(in: .whitespacesAndNewlines)
-                    ])
+                    let saved = try await api.action(
+                        "save_profile",
+                        payload: ["name": displayName.trimmingCharacters(in: .whitespacesAndNewlines)],
+                        as: WeBossFriendsAPI.Profile.self
+                    )
+                    displayName = saved.name
                     try await refresh()
                     feedback = "Perfil guardado."
                 }
@@ -223,7 +232,7 @@ struct WeBossFriendsView: View {
 
     private func privacySection(_ me: WeBossFriendsAPI.Profile) -> some View {
         Section("Privacidad") {
-            if me.wrappedSaved {
+            if me.wrappedSaved == true {
                 Toggle("Compartir mi Wrapped", isOn: privacyBinding(
                     "wrappedVisible", current: me.wrappedVisible
                 ))
@@ -346,16 +355,22 @@ struct WeBossFriendsView: View {
                     profileRow(friend)
                     Spacer()
                     Menu {
-                        Button("Ver listas", systemImage: "music.note.list") {
+                        Button {
                             detail = .playlists(friend)
+                        } label: {
+                            Label("Ver listas", systemImage: "music.note.list")
                         }
                         if friend.wrappedVisible {
-                            Button("Ver Wrapped", systemImage: "chart.bar") {
+                            Button {
                                 detail = .wrapped(friend)
+                            } label: {
+                                Label("Ver Wrapped", systemImage: "chart.bar")
                             }
                         }
-                        Button("Eliminar amigo", systemImage: "person.crop.circle.badge.minus", role: .destructive) {
+                        Button(role: .destructive) {
                             pendingRemoval = friend
+                        } label: {
+                            Label("Eliminar amigo", systemImage: "person.crop.circle.badge.minus")
                         }
                     } label: {
                         Image(systemName: "ellipsis.circle")
@@ -499,6 +514,13 @@ struct WeBossFriendsView: View {
 
     private func show(_ error: Error) {
         guard !(error is CancellationError) else { return }
+        if account != nil, let failure = error as? WeBossFriendsAPI.Failure,
+           failure.reason == "login_required" || [400, 401, 403].contains(failure.status),
+           (try? api.restore()) == nil {
+            clearSession()
+            errorMessage = "Tu sesión ha caducado. Vuelve a iniciar sesión."
+            return
+        }
         errorMessage = (error as? WeBossFriendUIError)?.errorDescription
             ?? (error as? LocalizedError)?.errorDescription
             ?? "No se pudo completar la operación. Inténtalo de nuevo."
@@ -630,6 +652,7 @@ private struct WeBossFriendPhotoPicker: UIViewControllerRepresentable {
         Coordinator(completion: completion)
     }
 
+    @MainActor
     final class Coordinator: NSObject, PHPickerViewControllerDelegate {
         let completion: @MainActor (Result<Data?, Error>) -> Void
 
@@ -646,11 +669,11 @@ private struct WeBossFriendPhotoPicker: UIViewControllerRepresentable {
                 Task { @MainActor in
                     guard let self else { return }
                     if let error {
-                        completion(.failure(error))
-                    } else if let image = object as? UIImage, let data = avatarJPEG(image) {
-                        completion(.success(data))
+                        self.completion(.failure(error))
+                    } else if let image = object as? UIImage, let data = self.avatarJPEG(image) {
+                        self.completion(.success(data))
                     } else {
-                        completion(.failure(WeBossFriendUIError(code: "invalid_avatar")))
+                        self.completion(.failure(WeBossFriendUIError(code: "invalid_avatar")))
                     }
                 }
             }
@@ -671,7 +694,8 @@ private struct WeBossFriendPhotoPicker: UIViewControllerRepresentable {
                     width: size.width, height: size.height
                 ))
             }
-            return [0.86, 0.72, 0.58].lazy
+            let qualities: [CGFloat] = [0.86, 0.72, 0.58]
+            return qualities.lazy
                 .compactMap { cropped.jpegData(compressionQuality: $0) }
                 .first { $0.count <= 24_576 }
         }
