@@ -1,0 +1,64 @@
+name: WeBoss iPhone Simulator
+on:
+  push:
+    branches: [ios-preview]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  iphone:
+    runs-on: macos-26
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [simulator]
+    env:
+      ORG_GRADLE_PROJECT_kotlin.native.jvmargs: '-Xmx9g'
+      GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx8g -Dorg.gradle.configuration-cache=false -Dorg.gradle.workers.max=2
+      ORG_GRADLE_PROJECT_org.gradle.workers.max: "2"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Validate source
+        run: |
+          python3 scripts/check_compose_resource_escapes.py
+          xcodebuild -version
+          sdk=$(xcrun --sdk iphoneos --show-sdk-version)
+          test "${sdk%%.*}" -ge 26
+          xcrun swiftc -parse iosApp/*.swift iosApp/Recognition/*.swift iosApp/MetrolistWidget/*.swift
+          xcrun swiftc -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" -target arm64-apple-ios15.0 -typecheck iosApp/WeBossFriends*.swift
+      - name: Compile the published sources for iOS Simulator
+        run: |
+          printf '\niosLowMemoryLink=true\norg.gradle.workers.max=2\norg.gradle.jvmargs=-Xmx8g\n' >> gradle.properties
+          bash scripts/build_ios.sh --sim
+      - name: Launch WeBoss and visit native screens
+        run: |
+          device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for r,ds in json.load(sys.stdin)["devices"].items() if ".iOS-" in r for d in ds if d["name"].startswith("iPhone")))')
+          xcrun simctl bootstatus "$device" -b
+          codesign --verify --deep dist/Metrolist.app
+          xcrun simctl install "$device" dist/Metrolist.app
+          id=com.nachopise.weboss
+          mkdir -p screens
+          xcrun simctl launch "$device" "$id" -AppleLanguages '(es)' -AppleLocale es_ES
+          sleep 12
+          xcrun simctl io "$device" screenshot screens/welcome.png
+          xcrun simctl terminate "$device" "$id"
+          xcrun simctl ui "$device" appearance dark
+          xcrun simctl launch "$device" "$id" -AppleLanguages '(es)' -AppleLocale es_ES -iosOnboardingComplete YES
+          sleep 18
+          xcrun simctl io "$device" screenshot screens/home.png
+          for route in search library settings; do
+            xcrun simctl openurl "$device" "metrolist://$route"
+            sleep 5
+            xcrun simctl io "$device" screenshot "screens/$route.png"
+          done
+          xcrun simctl terminate "$device" "$id"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: WeBoss-screens
+          retention-days: 3
+          path: screens/*.png
+          if-no-files-found: error
